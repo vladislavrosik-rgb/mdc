@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Облік медикаментів</title>
+<meta name="claude:search" content="Особистий облік використання лікарських засобів і медичних виробів за вимогою: список із залишками, швидкий пошук з підказками, журнал використання, видалення записів і вивантаження місячного звіту в Excel. Працює на телефоні.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#6b7480;--ac:#0a7d5a;--acx:#fff;--bd:#dfe3e8;--bad:#c0392b;--warn:#fff3cd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171a;--card:#1e2328;--tx:#eceff2;--mut:#98a2ad;--ac:#2bb98c;--acx:#06251b;--bd:#2f363d;--bad:#ff7b6b;--warn:#3a3213}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:820px;margin:0 auto;padding:12px}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:16px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+input{min-width:0}#q{flex:1 1 200px;font-size:17px}#qty{width:76px}
+button{cursor:pointer}button.p{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
+#sug{margin-top:8px;display:none;border:1px solid var(--bd);border-radius:10px;overflow:hidden}
+#sug button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--bd);border-radius:0;padding:12px}
+#sug button:last-child{border:0}#sug small,.mut{color:var(--mut)}
+.log{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
+.log:last-child{border:0}.log .n{flex:1}.log button{padding:6px 12px;color:var(--bad)}
+.sw{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{border-bottom:1px solid var(--bd);padding:7px 6px;text-align:center;font-size:14px}
+th{position:sticky;top:0;background:var(--card);font-size:12px;color:var(--mut)}td.nm{text-align:left}
+tr.used td{font-weight:600}tr.low td.rem{color:var(--bad);font-weight:700}
+td button{padding:2px 10px}.qin{width:64px;padding:4px 6px;text-align:center;font-size:14px}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:#222;color:#fff;border-radius:12px;padding:12px;display:none;justify-content:space-between;gap:10px;z-index:5;max-width:600px;margin:auto}
+#toast button{background:transparent;color:#7fe0bd;border:0;padding:0 6px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Облік медикаментів</h1>
+<div class="card">
+  <div class="row"><input id="q" type="search" placeholder="Пишіть: нош, кетол, шприц…" autocomplete="off" autocapitalize="off"><input id="qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Кількість"></div>
+  <div class="row" style="margin-top:8px"><span class="mut">Дата:</span><input id="dt" type="date"></div>
+  <div id="sug"></div>
+</div>
+
+<h2>Використано <span class="mut" id="mlab"></span></h2>
+<div class="row" style="margin-bottom:8px"><input id="mon" type="month"><button class="p" id="exp">Вивантажити Excel</button></div>
+<div class="card" id="log"></div>
+
+<h2>Залишки</h2>
+<input id="fq" type="search" placeholder="Пошук у залишках…" autocomplete="off" autocapitalize="off" style="width:100%;margin-bottom:8px">
+<label class="mut"><input type="checkbox" id="onlyUsed" style="width:auto;margin-right:6px">лише використані за місяць</label>
+<div class="card sw" style="margin-top:8px"><table><thead><tr><th>№</th><th>Найменування</th><th>Відпущено</th><th>Викор. (міс.)</th><th>Залишок</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+<h2>Додати препарат</h2><div class="card row"><input id="nn" placeholder="Назва" style="flex:1 1 200px"><input id="nu" placeholder="од. (шт)" style="width:84px"><input id="nq" type="number" min="0" value="1" inputmode="numeric" style="width:76px" aria-label="Відпущено"><button class="p" id="na">Додати</button></div>
+<p class="mut" style="font-size:13px">Кількість у колонці «Відпущено» можна змінити прямо в таблиці, 🗑 видаляє препарат. Залишок = відпущено − використано за весь час. Дані зберігаються в цьому браузері/пристрої.</p>
+</main>
+<div id="toast"><span id="tm"></span><button id="undo">Скасувати</button></div>
+<script>
+const RAW=`Пластир медичний нетканий бактерицидний 72x25 №300|шт|10
+Дофамін, концентрат для інфузій 40 мг/мл 5 мл №10|амп|1
+Амброксол 0,03 №20 таб.|таб|5
+Назофарингеальний повітропровід|шт|2
+Но-шпа форте 0,08 №24|табл|6
+Рабепразол 0,02 №20 таб.|таб|1
+Верапаміл 0,25%-2,0 №10 амп|амп|1
+Септефрил 0,2 №10 таб.|таб|5
+Квамател 0,02 №28 таб.|таб|4
+Анапірон 10мг/мл 100мл|флак|1
+i-gel supraglottic airway size 3 (30-60 кг, жовтий) / надгортанний дихальний канал|шт|1
+i-gel supraglottic airway size 4 (50-90 кг, зелений) / надгортанний дихальний канал|шт|1
+Нурофен форте табл. 400 мг №24|таб|3
+EZ-IO 45 mm Needle Set + EZ-Stabilizer Dressing / Набір голок|шт|2
+Лісобакт №30 таб.|таб|2
+Лоперамід 0,002 №20|табл|3
+INTRAFIX PRIMELINE I.S.LL 180 см, набори для внутрішньовенного введення|шт|4
+Chest Seal Combo Pack / Оклюзійна пов’язка|шт|2
+Джгут|шт|2
+Цифровий термометр із зондом|шт|1
+Ножиці парамедичні атравматичні 19 см|шт|1
+Мішок санітарний (для трупів)|шт|1
+Шпатель №100|шт|10
+Медичний рюкзак Tasmanian Tiger MEDIC ASSAULT PAC L MKII|шт|1
+Пульсоксиметр Yes Edan H10 (Finger Pulse Oximeter)|шт|1
+Ручний сфігмоманометр MASTERMED A1|шт|1
+Стетоскоп Standard Prestige, чорний|шт|1
+Свердло для кісток EZ-IO G3 (bone drill)|шт|1
+Турнікет SAM Junctional, оливково-зелений|шт|2
+Антисептичний засіб 100,00 мл|шт|7
+Бинт сітчастий 10 см х 4 м|шт|100
+Рукавички медичні нітрилові розмір L|шт|100
+Шприц ін’єкційний 20 мл двокомпонентний з голкою 0,8 мм х 38 мм Луер|штука|3
+Шприц ін’єкційний 5 мл двокомпонентний з голкою 0,7 мм х 38 мм Луер|штука|4
+Шприц одноразовий стерильний 10,0 (з голкою) [1]|шт|2
+Шприц одноразовий стерильний 10,0 (з голкою) [2]|шт|1
+Алюмінію гідрохлорид+магнію трисилікат табл. №10*100|табл|15
+Анаприлін-Здоров’я таблетки по 10 мг|табл|3
+Астрацитрон 4,0 г №10 пак.|пак|4
+Атоксил 2,0 №20 пак.|пак.-саше|3
+Бруфен ретард 0,8 №14 таб.|табл|6
+Гемотран 100 мг/мл 5 мл №5 амп.|амп|2
+Гідазепам IC 0,02|таб|3
+Декатилен №40 таб.|таб|8
+Декскетопрофен 0,025 №30 таб.|табл|2
+Диклофенак (Наклофен) 3,0 №5 амп.|амп|1
+Димедрол розчин для ін’єкцій 1% по 1 мл|амп|1
+Етанол р-н 70%-100 мл|фл|1
+Еуфіллін 2%-5,0 №10 амп.|флак.|1
+Інгаліпт 30,0|флак|1
+Каптопрес 50/25 мг №20 таб.|табл|1
+Кетолонг 30 мг/мл -1,0 №10 амп.|амп|1
+Корвалмент 0,1 №30 капс|капс|2
+Магнію сульфат розчин для ін’єкцій 250 мг/мл по 5 мл №10|амп|2
+Мелоксикам 15 мг №20 таб.|таб|2
+Натрію хлорид 0,9%-200,0 в ПВХ контейнері|фл|1
+Натрію хлорид 0,9%-5,0 №10 амп.|амп|3
+Німесил гран.д/сусп.2г №30пак.|саше|3
+Но-шпа р-н д/ін.40мг/2 мл №25 амп.|амп|1
+Олфен пластир №10|шт|1
+Перекис водню 3%-100,0|фл|1
+Платифілін-Дарниця розчин для ін’єкцій 2мг/мл 1мл №10|амп|4
+Протиопіковий гель 100 мл.|шт|1
+Ріназал спрей 10 мл|фл|1
+Сіль для оральної регідратації (саше) №50|саше|2
+Спазмолгон №50 таб.|таб|2
+Стрепсілс плюс №16 таб.|табл|3
+Тахібен 5 мг/кг-10 мл №5 амп.|амп|1`;
+let ITEMS=RAW.split("\n").map((l,i)=>{const[p,u,q]=l.split("|");return{i,name:p,unit:u,qty:+q}});
+try{const s=JSON.parse(localStorage.getItem("items")||"null");if(Array.isArray(s))ITEMS=s}catch(e){}
+function saveItems(){try{localStorage.setItem("items",JSON.stringify(ITEMS))}catch(e){}}
+const byId=i=>ITEMS.find(x=>x.i===i);
+function norm(s){return s.toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-яіїєґ0-9]/g,"")}
+const MN=["січень","лютий","березень","квітень","травень","червень","липень","серпень","вересень","жовтень","листопад","грудень"];
+const $=id=>document.getElementById(id);
+let log=[];const DEF={31:2};let qtyT=false;
+try{log=JSON.parse(localStorage.getItem("uselog")||"[]")}catch(e){}
+function save(){try{localStorage.setItem("uselog",JSON.stringify(log))}catch(e){}}
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+$("dt").value=today();$("mon").value=today().slice(0,7);
+const usedAll=i=>log.reduce((s,e)=>e.i===i?s+e.q:s,0);
+const usedMon=(i,m)=>log.reduce((s,e)=>e.i===i&&e.d.slice(0,7)===m?s+e.q:s,0);
+function vib(){try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}}
+function score(it,q){
+  const k=norm(it.name);if(!q)return 0;
+  const words=it.name.toLowerCase().split(/[\s\/,()]+/).map(norm);
+  if(k.startsWith(q))return 1;
+  if(words.some(w=>w.startsWith(q)))return 2;
+  if(k.includes(q))return 3;
+  let j=0;for(const c of k){if(c===q[j])j++;if(j===q.length)return 4}
+  return 0}
+function suggest(){
+  const raw=$("q").value,q=norm(raw),box=$("sug");
+  if(!q){box.style.display="none";return}
+  const r=ITEMS.map(it=>({it,s:score(it,q)})).filter(x=>x.s).sort((a,b)=>a.s-b.s||a.it.i-b.it.i).slice(0,8);
+  box.innerHTML="";box.style.display="block";
+  if(!r.length){box.innerHTML='<div class="mut" style="padding:12px">Нічого не знайдено</div>';return}
+  r.forEach(({it})=>{const b=document.createElement("button");
+    const a=document.createElement("span");a.textContent=it.name;
+    const s=document.createElement("small");s.textContent="зал. "+(it.qty-usedAll(it.i))+" "+it.unit;
+    b.append(a,s);b.onclick=()=>add(it.i);box.appendChild(b)});
+}
+function add(i,q){
+  const n=q||(qtyT?Math.max(1,parseInt($("qty").value)||1):(DEF[i]||1));
+  log.push({id:Date.now()+Math.random(),i,q:n,d:$("dt").value||today()});
+  save();vib();$("q").value="";$("sug").style.display="none";$("qty").value=1;qtyT=false;
+  toast("Додано: "+(byId(i)||{}).name+" × "+n);render();
+}
+let last=null,tt;
+function toast(msg,u){clearTimeout(tt);$("tm").textContent=msg;$("toast").style.display="flex";last=u||null;$("undo").style.display=u?"":"none";tt=setTimeout(()=>$("toast").style.display="none",6000)}
+function del(id){
+  const k=log.findIndex(e=>e.id===id);if(k<0)return;
+  const e=log.splice(k,1)[0];save();vib();render();
+  toast("Видалено: "+(byId(e.i)||{}).name,()=>{log.push(e);save();render();$("toast").style.display="none"});
+}
+$("undo").onclick=()=>{last&&last()};
+function delItem(id){
+  const k=ITEMS.findIndex(x=>x.i===id);if(k<0)return;
+  const it=ITEMS.splice(k,1)[0];const gone=log.filter(e=>e.i===id);log=log.filter(e=>e.i!==id);
+  saveItems();save();vib();render();
+  toast("Видалено препарат: "+it.name,()=>{ITEMS.splice(k,0,it);log.push(...gone);saveItems();save();render();$("toast").style.display="none"});
+}
+function addItem(){
+  const name=$("nn").value.trim();if(!name){$("nn").focus();return}
+  const id=Math.max(99,...ITEMS.map(x=>x.i))+1;
+  ITEMS.push({i:id,name,unit:$("nu").value.trim()||"шт",qty:Math.max(0,parseFloat($("nq").value)||0)});
+  saveItems();vib();$("nn").value="";$("nq").value=1;toast("Додано препарат: "+name);render();
+}
+$("na").onclick=addItem;
+function render(){
+  const m=$("mon").value;
+  $("mlab").textContent="— "+(m?MN[+m.slice(5)-1]+" "+m.slice(0,4):"");
+  const L=$("log");L.innerHTML="";
+  const es=log.filter(e=>e.d.slice(0,7)===m).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id);
+  if(!es.length)L.innerHTML='<span class="mut">Поки порожньо за цей місяць</span>';
+  es.forEach(e=>{const r=document.createElement("div");r.className="log";
+    const d=document.createElement("span");d.className="mut";d.textContent=e.d.slice(8)+"."+e.d.slice(5,7);
+    const n=document.createElement("span");n.className="n";n.textContent=(byId(e.i)||{}).name;
+    const q=document.createElement("b");q.textContent="× "+e.q;
+    const x=document.createElement("button");x.textContent="✕";x.setAttribute("aria-label","Видалити");x.onclick=()=>del(e.id);
+    r.append(d,n,q,x);L.appendChild(r)});
+  const tb=$("tb");tb.innerHTML="";
+  ITEMS.forEach((it,pos)=>{const um=usedMon(it.i,m);if($("onlyUsed").checked&&!um)return;const fq=norm($("fq").value);if(fq&&!score(it,fq))return;
+    const rem=it.qty-usedAll(it.i);const tr=document.createElement("tr");
+    if(um)tr.className="used";if(rem<=0)tr.classList.add("low");
+    [pos+1,it.name,it.qty,um||"",rem].forEach((v,j)=>{const td=document.createElement("td");if(j===2){const inp=document.createElement("input");inp.type="number";inp.min="0";inp.value=it.qty;inp.className="qin";inp.setAttribute("aria-label","Відпущено");inp.onchange=()=>{it.qty=Math.max(0,parseFloat(inp.value)||0);saveItems();render()};td.appendChild(inp)}else td.textContent=v;if(j===1)td.className="nm";if(j===4)td.className="rem";tr.appendChild(td)});
+    const td=document.createElement("td"),b=document.createElement("button");b.textContent="+";b.setAttribute("aria-label","Додати 1");b.onclick=()=>add(it.i,DEF[it.i]||1);td.appendChild(b);const x=document.createElement("button");x.textContent="🗑";x.setAttribute("aria-label","Видалити препарат");x.onclick=()=>delItem(it.i);td.appendChild(x);tr.appendChild(td);tb.appendChild(tr)});
+}
+$("q").addEventListener("input",suggest);$("qty").addEventListener("input",()=>{qtyT=true});
+$("mon").onchange=render;$("fq").addEventListener("input",render);$("onlyUsed").onchange=render;
+$("exp").onclick=async()=>{
+  const m=$("mon").value;if(!m)return;
+  const used=ITEMS.filter(it=>usedMon(it.i,m));
+  if(!used.length){toast("За цей місяць немає використаних позицій");return}
+  const mn=MN[+m.slice(5)-1],yr=m.slice(0,4);
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Звіт");
+  ws.pageSetup={paperSize:9,orientation:"portrait"};
+  ws.columns=[{width:8},{width:62},{width:16},{width:16}];
+  ws.mergeCells("A1:B6");ws.mergeCells("C1:D6");
+  ws.getCell("A1").value="МСЧ АРЗ СП\nГУ ДСНС України у Сумській області";
+  ws.getCell("C1").value="Додаток №8\nдо Методичних рекомендацій ведення обліку лікарських засобів та медичних виробів у закладах охорони здоров’я (пункт 3 розділу 5)";
+  ws.getCell("A1").font={size:11};ws.getCell("C1").font={size:9};
+  ws.getCell("A1").alignment=ws.getCell("C1").alignment={wrapText:true,vertical:"top"};
+  ws.mergeCells("A8:D8");ws.mergeCells("A9:D9");ws.getRow(8).height=36;
+  ws.getCell("A8").value="Звіт про надходження і використання лікарських засобів та медичних виробів постами (кабінетом)";
+  ws.getCell("A8").font={size:13,bold:true};ws.getCell("A8").alignment={horizontal:"center",vertical:"middle",wrapText:true};
+  ws.getCell("A9").value="за "+mn+" місяць "+yr+" року";ws.getCell("A9").font={size:12};ws.getCell("A9").alignment={horizontal:"center",vertical:"middle"};
+  ws.mergeCells("A11:A12");ws.mergeCells("B11:B12");ws.mergeCells("C11:D11");
+  ws.getCell("A11").value="№ з/п";ws.getCell("B11").value="Найменування";ws.getCell("C11").value="Фактична кількість";
+  ws.getCell("C12").value="Надійшло";ws.getCell("D12").value="Використано";
+  const bd={style:"thin"},B={top:bd,left:bd,bottom:bd,right:bd};
+  for(let r=11;r<=12;r++)for(let c=1;c<=4;c++){const x=ws.getCell(r,c);x.border=B;x.font={bold:true};x.alignment={horizontal:"center",vertical:"middle",wrapText:true}}
+  const total=Math.max(25,used.length);
+  for(let k=0;k<total;k++){const r=13+k,it=used[k];
+    ws.getCell(r,1).value=it?k+1:null;ws.getCell(r,2).value=it?it.name:null;
+    ws.getCell(r,3).value=it?it.qty:null;ws.getCell(r,4).value=it?usedMon(it.i,m):null;
+    for(let c=1;c<=4;c++){const x=ws.getCell(r,c);x.border=B;x.font={name:"Calibri",size:11};x.alignment={horizontal:c===2?"left":"center",vertical:"middle",wrapText:c===2}}}
+  const buf=await wb.xlsx.writeBuffer();
+  const name="Звіт_"+mn.charAt(0).toUpperCase()+mn.slice(1)+"_"+yr+".xlsx";
+  let dl=null;try{dl=window.claude&&await window.claude.use("downloads")}catch(e){}
+  if(dl){try{await dl.save({filename:name,data:new Uint8Array(buf)})}catch(e){if(e&&e.code!=="declined")toast("Не вдалося зберегти файл")}}
+  else{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf]));a.download=name;a.click()}
+};
+render();
+</script>
+</body>
+</html>
